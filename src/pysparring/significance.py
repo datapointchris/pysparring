@@ -60,8 +60,8 @@ class SpeedVerdict:
         reference_median_ms: The reference's median run time in milliseconds.
         ratio: The slower median over the faster, so never below 1.
         p_value: The exact two-sided Mann-Whitney U p-value of the two sets of run times.
-        faster: `name` or `reference`, whichever ran faster, when `p_value` is below 0.01 and
-            `ratio` is at least 1.1. None when the difference is not clear.
+        faster: `name` or `reference`, whichever ran faster, when `p_value` is below `ALPHA`
+            and `ratio` is at least `MIN_RATIO`. None when the difference is not clear.
         runs: How many measured runs each side had.
     """
 

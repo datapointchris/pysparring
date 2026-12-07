@@ -244,10 +244,11 @@ def compare_plans(*dataframes: DataFrame, names: Sequence[str] | None = None, ru
     stripped, so one transform built twice reads as identical. Under the diffs, a table lists every
     operator whose count is not the same in every plan. The plans print before any timing starts.
 
-    With `runs`, each DataFrame is written to Spark's `noop` sink: three discarded warm-up rounds,
-    then `runs` rounds, each running every DataFrame once in a shuffled order. A DataFrame is
-    called faster than the first only when an exact Mann-Whitney U test gives p < 0.01 and the
-    slower median is at least 1.1 times the faster.
+    With `runs`, each DataFrame is written to Spark's `noop` sink: `WARMUP_ROUNDS` discarded
+    warm-up rounds, then `runs` rounds, each running every DataFrame once in a shuffled order. A
+    DataFrame is called faster than the first only when an exact Mann-Whitney U test gives p below
+    `ALPHA` and the slower median is at least `MIN_RATIO` times the faster. Both thresholds live
+    in `pysparring.significance`.
 
     Args:
         *dataframes: Two or more DataFrames, from a classic or a Spark Connect session. Each one
@@ -255,7 +256,7 @@ def compare_plans(*dataframes: DataFrame, names: Sequence[str] | None = None, ru
         names: One distinct name per DataFrame, used in the report and as the result's dict keys.
             Defaults to `df1`, `df2` and so on.
         runs: How many measured runs each DataFrame gets. 0 skips timing. Each run executes the
-            whole plan, so timing costs `(runs + 3) * len(dataframes)` executions.
+            whole plan, so timing costs `(runs + WARMUP_ROUNDS) * len(dataframes)` executions.
 
     Returns:
         The comparison. `print(result)` prints the report again, and `result.verdicts` holds the
@@ -263,8 +264,8 @@ def compare_plans(*dataframes: DataFrame, names: Sequence[str] | None = None, ru
 
     Raises:
         ValueError: Fewer than two DataFrames, `names` of the wrong length or with a repeat, or
-            `runs` below 0 or from 1 to 4. The test cannot reach p < 0.01 with fewer than 5 runs
-            each.
+            `runs` below 0, or above 0 and below `fewest_runs()`. Below that many runs each, the
+            test cannot reach a p-value below `ALPHA`.
         RuntimeError: `explain` printed no physical plan to stdout.
 
     Example:
