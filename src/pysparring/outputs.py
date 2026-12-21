@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses as dc
 import enum
+from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
@@ -26,11 +27,33 @@ if TYPE_CHECKING:
 
 
 class ColumnKind(enum.StrEnum):
-    """How a column's values compare."""
+    """How a column's values compare.
 
-    TOLERANCE = 'tolerance'  # floats and doubles, and numbers of two types compared as double
-    JSON = 'json'  # structs, arrays and maps, compared as their JSON text
-    EXACT = 'exact'
+    Each member declares everything the comparison asks of its kind, so a new kind is one line here.
+
+    Attributes:
+        as_json: Its values compare as their JSON text.
+        tolerant: Its values, and its min, max and sum, match within the tolerance.
+        ordered: Its min and max are compared when the outputs are compared without keys.
+    """
+
+    as_json: bool
+    tolerant: bool
+    ordered: bool
+
+    def __new__(cls, value: str, as_json: bool, tolerant: bool, ordered: bool) -> ColumnKind:
+        member = str.__new__(cls, value)
+        member._value_ = value
+        member.as_json = as_json
+        member.tolerant = tolerant
+        member.ordered = ordered
+        return member
+
+    # floats and doubles, and numbers of two types compared as double
+    TOLERANCE = ('tolerance', False, True, True)
+    # structs, arrays and maps, compared as their JSON text
+    JSON = ('json', True, False, False)
+    EXACT = ('exact', False, False, True)
 
 
 @dc.dataclass(frozen=True)
@@ -109,7 +132,7 @@ class StatisticDifference:
 
     Attributes:
         column: The column's name.
-        statistic: `nulls`, `approx distinct`, `min`, `max` or `sum`.
+        statistic: The statistic's label in the report, such as `approx distinct`.
         a: The statistic over the first DataFrame.
         b: The statistic over the second DataFrame.
     """
@@ -364,11 +387,42 @@ def prepared(column: ComparedColumn) -> Column:
     import pyspark.sql.functions as sf
 
     value = sf.col(quoted(column.name))
-    match column.kind:
-        case ColumnKind.JSON:
-            return sf.to_json(value)
-        case ColumnKind.TOLERANCE | ColumnKind.EXACT:
-            return value.cast(column.cast) if column.cast else value
+    if column.kind.as_json:
+        return sf.to_json(value)
+    return value.cast(column.cast) if column.cast else value
+
+
+@dc.dataclass(frozen=True)
+class ColumnStatistic:
+    """One statistic taken of each column when two outputs are compared without keys.
+
+    Attributes:
+        name: The prefix of its field in the aggregated row.
+        label: Its name in the report.
+        tolerant: Whether it matches within the tolerance on a column whose kind is tolerant.
+        applies: Whether a column takes it.
+        aggregate: The aggregate over a column's prepared values.
+    """
+
+    name: str
+    label: str
+    tolerant: bool
+    applies: Callable[[ComparedColumn], bool]
+    aggregate: Callable[[Column, ComparedColumn], Column]
+
+
+def column_statistics() -> tuple[ColumnStatistic, ...]:
+    """Every statistic an unkeyed comparison takes, in the order the report lists them."""
+    import pyspark.sql.functions as sf
+
+    return (
+        ColumnStatistic('nulls', 'nulls', False, lambda c: True, lambda v, c: sf.count(sf.when(v.isNull(), 1))),
+        ColumnStatistic('distinct', 'approx distinct', False, lambda c: True, lambda v, c: sf.approx_count_distinct(v)),
+        ColumnStatistic('min', 'min', True, lambda c: c.kind.ordered, lambda v, c: sf.min(v)),
+        ColumnStatistic('max', 'max', True, lambda c: c.kind.ordered, lambda v, c: sf.max(v)),
+        # An integer sum is taken as a decimal, so it cannot overflow.
+        ColumnStatistic('sum', 'sum', True, lambda c: c.numeric, lambda v, c: sf.sum(v.cast('decimal(38,0)') if c.integral else v)),
+    )
 
 
 def compare_outputs(
@@ -505,18 +559,17 @@ def compare_keyed(
             av, bv = sf.col(f'a_v{i}'), sf.col(f'b_v{i}')
             equal = av.eqNullSafe(bv)
             gap = sf.abs(av.cast('double') - bv.cast('double'))
-            match column.kind:
-                case ColumnKind.TOLERANCE:
-                    close = within_tolerance(av, bv, rel_tol, abs_tol)
-                    mismatch = both & ~close
-                    tolerated = both & ~equal & close
-                    aggregates += [
-                        sf.count(sf.when(tolerated, 1)).alias(f'tolerated{i}'),
-                        sf.max(sf.when(tolerated, gap)).alias(f'tolerated_gap{i}'),
-                    ]
-                case ColumnKind.EXACT | ColumnKind.JSON:
-                    mismatch = both & ~equal
-                    aggregates += [sf.lit(0).alias(f'tolerated{i}'), sf.lit(None).cast('double').alias(f'tolerated_gap{i}')]
+            if column.kind.tolerant:
+                close = within_tolerance(av, bv, rel_tol, abs_tol)
+                mismatch = both & ~close
+                tolerated = both & ~equal & close
+                aggregates += [
+                    sf.count(sf.when(tolerated, 1)).alias(f'tolerated{i}'),
+                    sf.max(sf.when(tolerated, gap)).alias(f'tolerated_gap{i}'),
+                ]
+            else:
+                mismatch = both & ~equal
+                aggregates += [sf.lit(0).alias(f'tolerated{i}'), sf.lit(None).cast('double').alias(f'tolerated_gap{i}')]
             mismatches.append(mismatch)
             aggregates += [
                 sf.count(sf.when(mismatch, 1)).alias(f'mismatch{i}'),
@@ -592,39 +645,33 @@ def compare_unkeyed(
     def side(df: DataFrame) -> DataFrame:
         return df.select(*[prepared(c).alias(f'v{i}') for i, c in enumerate(value_columns)])
 
+    taken = column_statistics()
+
     def statistics(df: DataFrame) -> dict[str, Any]:
         aggregates = [sf.count(sf.lit(1)).alias('rows')]
         for i, column in enumerate(value_columns):
             value = sf.col(f'v{i}')
-            aggregates += [sf.count(sf.when(value.isNull(), 1)).alias(f'nulls{i}'), sf.approx_count_distinct(value).alias(f'distinct{i}')]
-            match column.kind:
-                case ColumnKind.TOLERANCE | ColumnKind.EXACT:
-                    aggregates += [sf.min(value).alias(f'min{i}'), sf.max(value).alias(f'max{i}')]
-                case ColumnKind.JSON:
-                    pass
-            if column.numeric:
-                aggregates.append(sf.sum(value.cast('decimal(38,0)') if column.integral else value).alias(f'sum{i}'))
+            aggregates += [s.aggregate(value, column).alias(f'{s.name}{i}') for s in taken if s.applies(column)]
         return df.agg(*aggregates).collect()[0].asDict()
 
     sides = {'a': side(a), 'b': side(b)}
     stats = {prefix: statistics(df) for prefix, df in sides.items()}
     differences = []
-    labels = {'nulls': 'nulls', 'distinct': 'approx distinct', 'min': 'min', 'max': 'max', 'sum': 'sum'}
     for i, column in enumerate(value_columns):
-        for stat, label in labels.items():
-            field = f'{stat}{i}'
-            if field not in stats['a']:
+        for statistic in taken:
+            if not statistic.applies(column):
                 continue
+            field = f'{statistic.name}{i}'
             x, y = stats['a'][field], stats['b'][field]
-            tolerant = column.kind is ColumnKind.TOLERANCE and stat in ('min', 'max', 'sum')
+            tolerant = statistic.tolerant and column.kind.tolerant
             same = values_within_tolerance(x, y, rel_tol, abs_tol) if tolerant else x == y
             if not same:
-                differences.append(StatisticDifference(column.name, label, x, y))
+                differences.append(StatisticDifference(column.name, statistic.label, x, y))
 
     # Rows with an exact twin on the other side leave first. The rest pair by their exact columns,
     # in order of their float columns, and a pair whose floats are all within the tolerance matches.
-    exact = [f'v{i}' for i, c in enumerate(value_columns) if c.kind is not ColumnKind.TOLERANCE]
-    floats = [f'v{i}' for i, c in enumerate(value_columns) if c.kind is ColumnKind.TOLERANCE]
+    exact = [f'v{i}' for i, c in enumerate(value_columns) if not c.kind.tolerant]
+    floats = [f'v{i}' for i, c in enumerate(value_columns) if c.kind.tolerant]
 
     def numbered(df: DataFrame, prefix: str) -> DataFrame:
         order = Window.partitionBy(*exact).orderBy(*(floats or exact))
