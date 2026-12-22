@@ -73,17 +73,19 @@ spark-submit --master 'local[4]' compare.py
 Glue 5.0 and 5.1 run Python 3.11, and Glue 6.0 runs 3.13. Glue 4.0 runs Python 3.10, which
 pysparring does not support.
 
-Download the wheel on any Python 3.11 or later, and upload it:
+Download the wheel on any Python 3.11 or later, and upload it. pip saves the newest release, with
+its version in the filename. Put that version in place of `<version>` here, in the job parameter,
+and in the notebook magic:
 
 ```bash
 pip download --no-deps --index-url https://pypi.ichrisbirch.com/simple/ --dest dist pysparring
-aws s3 cp dist/pysparring-0.3.0-py3-none-any.whl s3://my-bucket/libs/
+aws s3 cp dist/pysparring-<version>-py3-none-any.whl s3://my-bucket/libs/
 ```
 
 Then give the job this parameter:
 
 ```text
---additional-python-modules   s3://my-bucket/libs/pysparring-0.3.0-py3-none-any.whl,rich
+--additional-python-modules   s3://my-bucket/libs/pysparring-<version>-py3-none-any.whl,rich
 ```
 
 Glue installs rich from PyPI when the job starts. A job without internet access needs rich and its
@@ -96,7 +98,7 @@ In an AWS Glue Studio notebook or an interactive session, put this in the first 
 cell starts the session:
 
 ```text
-%additional_python_modules rich, s3://my-bucket/libs/pysparring-0.3.0-py3-none-any.whl
+%additional_python_modules rich, s3://my-bucket/libs/pysparring-<version>-py3-none-any.whl
 ```
 
 A running session cannot take new modules. Stop it with `%stop_session`, set the magic, and run
