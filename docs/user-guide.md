@@ -858,6 +858,8 @@ the largest sample whose runs you can afford.
   line keeps its `+` or `-`.
 - **A table fits the width, so a long value in it can be cut.** It folds at spaces, and a stretch too
   long for its column ends in `…`. The result object holds the whole value.
+- **Names, values and plan lines print as plain characters.** Terminal control sequences in them are
+  stripped, and a bracket is never read as a style tag. The result object keeps them as they were.
 
 In a notebook, a call on a cell's last line prints the report, then the notebook shows the returned
 object's one-line repr under it. Assign the result, `result = compare_plans(...)`, or end the line

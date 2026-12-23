@@ -18,6 +18,7 @@ from rich.text import Text
 from pysparring.rendering import cell
 from pysparring.rendering import count
 from pysparring.rendering import counted
+from pysparring.rendering import literal_text
 from pysparring.rendering import plain_text
 from pysparring.rendering import show
 
@@ -245,11 +246,8 @@ class OutputComparison:
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> Iterator[Any]:
         a, b = self.names
         how = f'keyed on {", ".join(self.keys)}' if self.keys else 'compared without keys'
-        verdict = Text(
-            f'{a} vs {b}: outputs match' if self.matches else f'{a} vs {b}: outputs differ',
-            style='bold green' if self.matches else 'bold red',
-        )
-        yield verdict.append(f', {how}', style='')
+        verdict = f'{a} vs {b}: outputs match' if self.matches else f'{a} vs {b}: outputs differ'
+        yield literal_text(f'{verdict}, {how}', style='bold green' if self.matches else 'bold red')
         yield from self.schema_section()
         yield from self.rows_section()
         yield from self.columns_section()
@@ -269,20 +267,20 @@ class OutputComparison:
             return
         for side, columns in ((a, self.schema.columns_only_in_a), (b, self.schema.columns_only_in_b)):
             for name, type_name in columns:
-                yield Text(f'  only in {side}    {name}   {type_name}')
+                yield literal_text(f'  only in {side}    {name}   {type_name}')
         for change in self.schema.type_changes:
-            yield Text(f'  type changed   {change.name}   {change.type_a} → {change.type_b}, compared as {change.cast}')
+            yield literal_text(f'  type changed   {change.name}   {change.type_a} → {change.type_b}, compared as {change.cast}')
 
     def rows_section(self) -> Iterator[Any]:
         """The report's row counts, as rich renderables."""
         a, b = self.names
         yield Text('\nRows', style='bold')
-        yield Text(f'  {a} {count(self.rows_a)}   {b} {count(self.rows_b)}')
+        yield literal_text(f'  {a} {count(self.rows_a)}   {b} {count(self.rows_b)}')
         matched = '' if self.matched_rows is None else f'matched {count(self.matched_rows)}   '
-        yield Text(f'  {matched}only in {a} {count(self.only_in_a_rows)}   only in {b} {count(self.only_in_b_rows)}')
+        yield literal_text(f'  {matched}only in {a} {count(self.only_in_a_rows)}   only in {b} {count(self.only_in_b_rows)}')
         for side, duplicates in ((a, self.duplicate_keys_a), (b, self.duplicate_keys_b)):
             if duplicates:
-                yield Text(f'  {side} has {counted(duplicates, "key")} appearing more than once', style='yellow')
+                yield literal_text(f'  {side} has {counted(duplicates, "key")} appearing more than once', style='yellow')
         if self.rows_within_tolerance:
             yield Text(f'  {counted(self.rows_within_tolerance, "row")} matched only within the tolerance', style='dim')
 
@@ -295,9 +293,10 @@ class OutputComparison:
                 yield Text('\nColumns on matched rows, most mismatches first', style='bold')
                 table = Table()
                 for heading in ('column', 'differ', f'null only in {a}', f'null only in {b}', 'max abs diff'):
-                    table.add_column(heading, justify='left' if heading == 'column' else 'right')
+                    table.add_column(literal_text(heading), justify='left' if heading == 'column' else 'right')
                 for d in sorted(mismatched, key=lambda d: -d.mismatches):
-                    table.add_row(d.column, count(d.mismatches), count(d.null_only_in_a), count(d.null_only_in_b), number(d.max_abs_diff))
+                    counts = [count(n) for n in (d.mismatches, d.null_only_in_a, d.null_only_in_b)]
+                    table.add_row(literal_text(d.column), *counts, number(d.max_abs_diff))
                 yield table
             elif self.matched_rows:
                 yield Text(f'\nEvery column matches on the {counted(self.matched_rows, "matched row")}.')
@@ -305,14 +304,14 @@ class OutputComparison:
                 if d.within_tolerance:
                     largest = number(d.max_abs_diff_within_tolerance)
                     rows = counted(d.within_tolerance, 'row')
-                    yield Text(f'  {d.column}: {rows} differ by at most {largest}, within tolerance', style='dim')
+                    yield literal_text(f'  {d.column}: {rows} differ by at most {largest}, within tolerance', style='dim')
         if self.statistic_differences:
             yield Text('\nColumn statistics that differ', style='bold')
             table = Table()
             for heading in ('column', 'statistic', a, b):
-                table.add_column(heading)
+                table.add_column(literal_text(heading))
             for s in self.statistic_differences:
-                table.add_row(s.column, s.statistic, cell(s.a), cell(s.b))
+                table.add_row(literal_text(s.column), s.statistic, cell(s.a), cell(s.b))
             yield table
 
     def samples_section(self) -> Iterator[Any]:
@@ -323,18 +322,16 @@ class OutputComparison:
             yield Text(f'\nDiffering values, {len(self.differing_values)} of {count(total)}', style='bold')
             table = Table()
             for heading in (*self.keys, 'column', a, b):
-                table.add_column(heading)
+                table.add_column(literal_text(heading))
             for value in self.differing_values:
-                table.add_row(
-                    *[cell(k) for k in value.key], value.column, Text(cell(value.a), style='red'), Text(cell(value.b), style='green')
-                )
+                table.add_row(*[cell(k) for k in value.key], literal_text(value.column), cell(value.a, 'red'), cell(value.b, 'green'))
             yield table
         for side, sample, total in ((a, self.only_in_a_sample, self.only_in_a_rows), (b, self.only_in_b_sample, self.only_in_b_rows)):
             if sample:
-                yield Text(f'\nOnly in {side}, {len(sample)} of {count(total)}', style='bold')
+                yield literal_text(f'\nOnly in {side}, {len(sample)} of {count(total)}', style='bold')
                 table = Table()
                 for heading in self.sample_columns:
-                    table.add_column(heading)
+                    table.add_column(literal_text(heading))
                 for row in sample:
                     table.add_row(*[cell(v) for v in row])
                 yield table

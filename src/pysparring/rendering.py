@@ -1,9 +1,17 @@
 """How a comparison prints: to the console, and as plain text for an assertion message or a log."""
 
 import io
+import re
 from typing import Any
 
 from rich.console import Console
+from rich.text import Text
+
+# A whole OSC sequence, a whole CSI sequence, any other ESC sequence, then each C0 or C1 byte but newline and tab.
+# rich drops only BEL, BS, VT, FF and CR. The rest could set the clipboard or hide the lines around them.
+CONTROL_SEQUENCE = re.compile(
+    r'(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]|[\x00-\x08\x0b-\x1f\x7f-\x9f]'
+)
 
 
 def show(renderable: Any) -> None:
@@ -18,13 +26,22 @@ def plain_text(renderable: Any) -> str:
     return buffer.getvalue()
 
 
-def cell(value: Any) -> str:
+def literal_text(text: str, style: str = '') -> Text:
+    """Text that holds a name, a value or a plan line, printed as plain characters.
+
+    Its terminal control sequences are stripped. rich reads a str in a table as markup and a Text as
+    it stands, so a bracket in a value is neither a style tag nor an error.
+    """
+    return Text(CONTROL_SEQUENCE.sub('', text), style=style)
+
+
+def cell(value: Any, style: str = '') -> Text:
     """A value as a report shows it. A string keeps its quotes, so a stray space or a case change is visible."""
     if value is None:
-        return 'null'
+        return literal_text('null', style)
     if isinstance(value, str):
-        return repr(value)
-    return str(value)
+        return literal_text(repr(value), style)
+    return literal_text(str(value), style)
 
 
 def count(value: int) -> str:

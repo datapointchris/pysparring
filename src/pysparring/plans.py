@@ -23,6 +23,7 @@ from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
+from pysparring.rendering import literal_text
 from pysparring.rendering import plain_text
 from pysparring.rendering import show
 from pysparring.significance import SpeedVerdict
@@ -176,12 +177,12 @@ class PlanComparison:
     def plan_section(self) -> Iterator[Any]:
         """The report's plan diffs and operator table, as rich renderables."""
         for name in self.names[1:]:
-            yield Text(f'Plan diff, {self.reference} → {name}', style='bold')
+            yield literal_text(f'Plan diff, {self.reference} → {name}', style='bold')
             if not self.diffs[name]:
                 yield Text('  identical once ids are stripped\n', style='dim')
                 continue
             for line in self.diffs[name]:
-                yield Text(line, style=diff_style(line))
+                yield literal_text(line, style=diff_style(line))
             yield Text('')
         deltas = self.operator_deltas()
         if deltas:
@@ -189,9 +190,9 @@ class PlanComparison:
             table = Table()
             table.add_column('operator')
             for name in self.names:
-                table.add_column(name, justify='right')
+                table.add_column(literal_text(name), justify='right')
             for op, counts in deltas.items():
-                table.add_row(op, *[str(counts[name]) for name in self.names])
+                table.add_row(literal_text(op), *[str(counts[name]) for name in self.names])
             yield table
         else:
             yield Text('Every operator count matches.')
@@ -208,13 +209,14 @@ class PlanComparison:
             table.add_column(column, justify='left' if not column else 'right')
         for name in self.names:
             samples = self.timings_ms[name]
-            table.add_row(name, f'{statistics.median(samples):,.0f}', f'{min(samples):,.0f}', f'{max(samples):,.0f}', str(len(samples)))
+            times = [f'{ms:,.0f}' for ms in (statistics.median(samples), min(samples), max(samples))]
+            table.add_row(literal_text(name), *times, str(len(samples)))
         yield table
         cached = [name for name in self.names if CACHED_SCAN in self.plans[name]]
         if cached:
-            yield Text(f'{", ".join(cached)} read cached data, so those runs time the cache.', style='dim')
+            yield literal_text(f'{", ".join(cached)} read cached data, so those runs time the cache.', style='dim')
         for verdict in self.verdicts.values():
-            yield Text(verdict.sentence, style='green' if verdict.faster else 'yellow')
+            yield literal_text(verdict.sentence, style='green' if verdict.faster else 'yellow')
 
     def __rich_console__(self, console: Console, options: ConsoleOptions) -> Iterator[Any]:
         yield from self.plan_section()

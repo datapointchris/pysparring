@@ -14,7 +14,7 @@ need for it.
 
 ```text
 src/pysparring/   plans.py, outputs.py, significance.py and rendering.py
-tests/            pure-Python tests over the fixtures
+tests/            pure-Python tests, reading Spark's output from the fixtures
 fixtures/         real Spark output the tests read, and the docker job that captures it
 docs/             the user guide, and why the design is what it is
 ```
