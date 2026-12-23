@@ -592,9 +592,16 @@ Rows
 Row order, column order and nullability are ignored. Rows pair by their other columns, and floats and doubles match within the tolerance. Pass keys= to see which columns differ.
 ```
 
-When the outputs differ, a table of column statistics stands in for the per-column report. It
-lists each null count, approximate distinct count, min, max and sum that differs. A float's min,
-max and sum compare under the tolerance.
+A table of column statistics stands in for the per-column report. It lists each null count,
+approximate distinct count, min, max and sum that differs, and is left out when none does. A float's
+min, max and sum compare under the tolerance.
+
+The table does not decide whether the outputs match:
+
+- **Outputs can differ with no table.** Values that only moved between rows leave every statistic
+  the same.
+- **Outputs can match with a table.** Floats that match only within the tolerance can still give two
+  approximate distinct counts.
 
 One changed column breaks every row's pairing. On the broken refactor above, without keys:
 
