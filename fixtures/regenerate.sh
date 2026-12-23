@@ -15,8 +15,8 @@ readonly fixtures
 
 # The Spark images run as a user whose uid owns nothing on the host, so the job runs as root and
 # run-and-hand-back-output.sh gives the output back to the host user. The job imports the library
-# from src/, for the schedule and plan capture compare_plans uses. The images run Python 3.10, below
-# the library's floor, so the job runs on Ubuntu's python3.11 with rich installed beside it.
+# from src/, for the schedule, timed run and plan capture compare_plans uses. The images run Python
+# 3.10, below the library's floor, so the job runs on Ubuntu's python3.11 with rich beside it.
 # Output lands in a staging directory and replaces the release's fixtures only when the job succeeds.
 capture() {
   local staging

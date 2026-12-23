@@ -6,12 +6,12 @@ Run by regenerate.sh under spark-submit inside an apache/spark image, with the l
 import json
 import os
 import sys
-import time
 
 import pyspark.sql.functions as sf
 from pyspark.sql import SparkSession
 
 from pysparring.plans import explain_formatted
+from pysparring.plans import time_one_run
 from pysparring.plans import timing_rounds
 
 OUT_ROOT = sys.argv[1]
@@ -93,10 +93,7 @@ write('explain-join_then_aggregate-broadcast_off-rebuilt.txt', explain_formatted
 def run_once(arm):
     name, config = arm.split(':')
     apply(config)
-    df = TRANSFORMS[name](orders, customers)
-    started = time.perf_counter()
-    df.write.format('noop').mode('overwrite').save()
-    return (time.perf_counter() - started) * 1000
+    return time_one_run(TRANSFORMS[name](orders, customers))
 
 
 # compare_plans' schedule, with each arm a transform under one conf.

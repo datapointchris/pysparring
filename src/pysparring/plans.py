@@ -103,18 +103,24 @@ def timing_rounds(names: Iterable[str], runs: int) -> Iterator[tuple[int, list[s
         yield round_number, list(order)
 
 
+def time_one_run(df: DataFrame) -> float:
+    """Milliseconds to run the DataFrame's whole plan once, written to Spark's no-op sink."""
+    started = time.perf_counter()
+    df.write.format('noop').mode('overwrite').save()
+    return (time.perf_counter() - started) * 1000
+
+
 def time_runs(frames: dict[str, DataFrame], runs: int) -> dict[str, list[float]]:
-    """Milliseconds per run of each DataFrame, written to Spark's no-op sink."""
+    """Milliseconds of each DataFrame's measured runs. Warm-up runs are left out."""
     samples: dict[str, list[float]] = {name: [] for name in frames}
     with Console(stderr=True).status('warming up') as status:
         for round_number, order in timing_rounds(frames, runs):
             if round_number > 0:
                 status.update(f'round {round_number} of {runs}')
             for name in order:
-                started = time.perf_counter()
-                frames[name].write.format('noop').mode('overwrite').save()
+                elapsed = time_one_run(frames[name])
                 if round_number > 0:
-                    samples[name].append((time.perf_counter() - started) * 1000)
+                    samples[name].append(elapsed)
     return samples
 
 
