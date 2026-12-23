@@ -894,9 +894,9 @@ two shows the need.
   plan that ran.
 - **No runtime metrics**, such as shuffle bytes or spill. The Spark UI's stage pages show them.
 - **No cost estimate**, and no winner picked from a plan. Spark's `explain` carries no total cost.
-- **No transform under several confs in one call.** Both functions take DataFrames, and every
-  DataFrame in a call plans under the session's conf at that moment. Call `compare_plans` once per
-  conf to see each.
+- **No transform under several confs in one call.** Both functions take DataFrames, and a classic
+  session keeps a DataFrame's plan from the first time it is explained. To see each conf's plan, set
+  the conf, build the DataFrames again, then call `compare_plans`.
 - **No guessed keys.** You name them, or the comparison runs without them.
 - **No diffs inside struct, array and map columns.** Each compares whole, as its JSON text, or
   cast to `string` when its type changed.
