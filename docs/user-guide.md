@@ -846,8 +846,10 @@ the largest sample whose runs you can afford.
   or a file. `rich.print(result)` prints it again in color.
 - **`repr(result)` is one line**, such as
   `<PlanComparison join first → agg first → broadcast hint: 6 operator counts differ>`.
-- **Long lines are never broken by rich.** The terminal wraps them, so a wrapped diff line keeps its
-  `+` or `-`.
+- **Long lines outside a table are never broken by rich.** The terminal wraps them, so a wrapped diff
+  line keeps its `+` or `-`.
+- **A table fits the width, so a long value in it can be cut.** It folds at spaces, and a stretch too
+  long for its column ends in `…`. The result object holds the whole value.
 
 In a notebook, a call on a cell's last line prints the report, then the notebook shows the returned
 object's one-line repr under it. Assign the result, `result = compare_plans(...)`, or end the line
