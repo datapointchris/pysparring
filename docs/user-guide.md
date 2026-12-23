@@ -564,7 +564,8 @@ comparison above, totals of a few million moved by at most 3.35e-08, a relative 
 
 Only floats and doubles take the tolerance, along with two numeric types compared as double.
 Integers, decimals of one type, strings, dates and booleans compare exactly. Structs, arrays and
-maps compare as their JSON text, so one changed field marks the whole value.
+maps of one type compare as their JSON text, so one changed field marks the whole value. When the
+column's type changed, both sides are cast to `string` and compare as that text instead.
 
 ### Without keys, rows pair by their other columns, and statistics stand in for columns
 
@@ -890,7 +891,8 @@ two shows the need.
   DataFrame in a call plans under the session's conf at that moment. Call `compare_plans` once per
   conf to see each.
 - **No guessed keys.** You name them, or the comparison runs without them.
-- **No diffs inside struct, array and map columns.** Each compares as its JSON text, whole.
+- **No diffs inside struct, array and map columns.** Each compares whole, as its JSON text, or
+  cast to `string` when its type changed.
 - **No HTML report.**
 
 [how-each-comparison-decides.md](how-each-comparison-decides.md) explains why each comparison is
