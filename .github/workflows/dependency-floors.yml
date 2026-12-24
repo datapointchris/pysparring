@@ -25,12 +25,12 @@ jobs:
         with:
           version: "0.12.24"
 
-      # pytest goes in after the library, at its newest release, so it never resolves to a floor.
+      # pytest goes in after the library, at the version uv.lock holds, so it never resolves to a floor.
       - name: Install the library at its floors into a 3.11 environment
         run: |
           uv venv --python 3.11 "$RUNNER_TEMP/floors"
           uv pip install --python "$RUNNER_TEMP/floors" --resolution lowest-direct .
-          uv pip install --python "$RUNNER_TEMP/floors" pytest
+          uv pip install --python "$RUNNER_TEMP/floors" pytest==9.1.1
 
       - name: Import every module
         run: '"$RUNNER_TEMP/floors/bin/python" -c "import pysparring.outputs, pysparring.plans, pysparring.rendering, pysparring.significance"'
