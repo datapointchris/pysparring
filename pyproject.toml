@@ -150,6 +150,12 @@ ignore_missing_imports = true
 check_untyped_defs = true
 warn_return_any = false
 
+# Never installed here: the user's environment supplies the pyspark that matches its cluster.
+# The Spark image that runs the fixture job provides its own.
+[[tool.mypy.overrides]]
+module = ["pyspark.*"]
+ignore_missing_imports = true
+
 
 [tool.pyright]
 typeCheckingMode = "standard"
